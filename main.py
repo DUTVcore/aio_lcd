@@ -25,7 +25,9 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from core.media_engine import TEST_PATTERN, FramePacer, MediaEngine  # noqa: E402
+from core.media_engine import DARK_GRID, TEST_PATTERN, FramePacer, MediaEngine  # noqa: E402
+from core.overlay import DEFAULT_OVERLAY, PRESETS, OverlayRenderer  # noqa: E402
+from core.sensors import SensorHub  # noqa: E402
 from core.usb_transport import TransportError  # noqa: E402
 from drivers import available_drivers, get_driver, load_errors  # noqa: E402
 
@@ -34,7 +36,7 @@ log = logging.getLogger("aio")
 PREVIEW_WINDOW = "AIO Lite Streamer - Preview (q/Esc de thoat)"
 
 DEFAULT_CONFIG: Dict[str, Any] = {
-    "device": "valkyrie_ms9132",
+    "device": "valkyrie_b360gt",
     "simulate": False,
     "preview": False,
     "log_level": "INFO",
@@ -45,12 +47,13 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "rotate": 0,
         "loop": True,
         "fps": None,
-        "static_fps": 1,
+        "static_fps": 2,
         "cache_mb": 256,
         "prefetch": 3,
         "hw_decode": False,
     },
     "driver_options": {},
+    "overlay": dict(DEFAULT_OVERLAY),
     "reconnect": {"enabled": True, "delay_sec": 2.0, "max_attempts": 0},
 }
 
@@ -98,8 +101,10 @@ def load_config(path: str) -> Dict[str, Any]:
 
 
 def resolve_source(source: Optional[str], base_dir: str) -> str:
-    if not source or source == TEST_PATTERN:
-        return TEST_PATTERN
+    if not source or source in (TEST_PATTERN, DARK_GRID):
+        return source or TEST_PATTERN
+    if str(source).lower().startswith("solid:"):
+        return str(source)
     path = os.path.expanduser(str(source))
     if not os.path.isabs(path):
         path = os.path.join(base_dir, path)
@@ -110,15 +115,20 @@ def resolve_source(source: Optional[str], base_dir: str) -> str:
 
 
 def parse_args(argv=None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="AIO Lite Streamer — stream video lên màn LCD tản nhiệt AIO")
+    p = argparse.ArgumentParser(description="AIO Lite Streamer — stream video & cảm biến lên màn LCD tản AIO")
     p.add_argument("-c", "--config", default=os.path.join(ROOT, "config.json"), help="đường dẫn config.json")
-    p.add_argument("-d", "--device", help="ghi đè driver (vd valkyrie_ms9132)")
-    p.add_argument("-v", "--video", help="ghi đè nguồn media (video/ảnh/test_pattern)")
+    p.add_argument("-d", "--device", help="ghi đè driver (vd valkyrie_b360gt)")
+    p.add_argument("-v", "--video", help="ghi đè nguồn media (video/ảnh/test_pattern/dark_grid)")
     p.add_argument("--fps", type=float, help="ghi đè FPS")
     p.add_argument("--scale", choices=("crop", "fit", "stretch"), help="ghi đè scale_mode")
     p.add_argument("--rotate", type=int, choices=(0, 90, 180, 270), help="ghi đè góc xoay")
+    p.add_argument("--brightness", type=int, help="độ sáng màn hình 0..100 (B360-GT)")
+    p.add_argument("--preset", choices=PRESETS, help="giao diện overlay cảm biến")
+    p.add_argument("--no-overlay", action="store_true", help="tắt lớp hiển thị cảm biến")
     p.add_argument("-s", "--sim", action="store_true", help="chế độ giả lập (không ghi USB)")
     p.add_argument("-p", "--preview", action="store_true", help="hiện cửa sổ xem trước")
+    p.add_argument("--web", action="store_true", help="mở giao diện Web UI chỉnh màn hình trên trình duyệt")
+    p.add_argument("--port", type=int, default=8765, help="cổng Web UI (mặc định 8765)")
     p.add_argument("--duration", type=float, default=0, help="tự dừng sau N giây (0 = chạy mãi)")
     p.add_argument("--list-drivers", action="store_true", help="liệt kê driver rồi thoát")
     p.add_argument("--log-level", choices=("DEBUG", "INFO", "WARNING", "ERROR"), help="mức log")
@@ -163,7 +173,19 @@ def run(cfg: Dict[str, Any], args: argparse.Namespace) -> int:
     simulate = bool(args.sim or cfg.get("simulate"))
     preview = bool(args.preview or cfg.get("preview"))
 
-    driver = get_driver(args.device or cfg["device"], cfg["driver_options"], simulate=simulate)
+    drv_opts = dict(cfg.get("driver_options") or {})
+    if args.brightness is not None:
+        drv_opts["brightness"] = max(0, min(100, args.brightness))
+
+    overlay_cfg = dict(cfg.get("overlay") or {})
+    if args.no_overlay:
+        overlay_cfg["enabled"] = False
+    if args.preset:
+        overlay_cfg["preset"] = args.preset
+        overlay_cfg["enabled"] = True
+    use_overlay = bool(overlay_cfg.get("enabled", False) or overlay_cfg.get("round_mask", False))
+
+    driver = get_driver(args.device or cfg["device"], drv_opts, simulate=simulate)
     source = resolve_source(args.video or media_cfg.get("source"), os.path.dirname(os.path.abspath(args.config)))
     fps = args.fps or media_cfg.get("fps") or driver.fps
 
@@ -171,19 +193,29 @@ def run(cfg: Dict[str, Any], args: argparse.Namespace) -> int:
     if preview:
         import cv2  # noqa: F811
 
+    sensors: Optional[SensorHub] = None
+    overlay: Optional[OverlayRenderer] = None
+    if use_overlay:
+        sensors = SensorHub(interval_sec=1.0)
+        sensors.start()
+        overlay = OverlayRenderer(driver.width, driver.height, overlay_cfg)
+        encoder = None  # cache khung BGR đã scale, ghép HUD cảm biến động ở luồng gửi
+    elif preview:
         def encoder(frame):  # giữ lại khung BGR để hiện preview
             return frame, driver.encode(frame)
     else:
         encoder = driver.encode
+
+    rotate_deg = (args.rotate if args.rotate is not None else int(media_cfg.get("rotate") or 0)) % 360
 
     engine = MediaEngine(
         source,
         driver.width,
         driver.height,
         fps=fps,
-        static_fps=float(media_cfg.get("static_fps") or 1),
+        static_fps=float(media_cfg.get("static_fps") or (2 if use_overlay else 1)),
         scale_mode=args.scale or media_cfg.get("scale_mode", "crop"),
-        rotate=args.rotate if args.rotate is not None else int(media_cfg.get("rotate") or 0),
+        rotate=0 if use_overlay else rotate_deg,
         loop=bool(media_cfg.get("loop", True)),
         encoder=encoder,
         prefetch=int(media_cfg.get("prefetch") or 3),
@@ -191,8 +223,10 @@ def run(cfg: Dict[str, Any], args: argparse.Namespace) -> int:
         hw_decode=bool(media_cfg.get("hw_decode", False)),
     )
 
-    log.info("Thiết bị : %s | %dx%d %s%s", driver.name, driver.width, driver.height,
-             driver.color_format.upper(), " | GIẢ LẬP" if simulate else "")
+    log.info("Thiết bị : %s | %dx%d %s%s%s", driver.name, driver.width, driver.height,
+             driver.color_format.upper(),
+             f" | HUD: {overlay.config['preset']}" if use_overlay and overlay else "",
+             " | GIẢ LẬP" if simulate else "")
     log.info("Nguồn    : %s | %.2f fps%s", "hình test" if source == TEST_PATTERN else source, engine.fps,
              "" if engine.is_static else f" (gốc {engine.source_fps:.2f})")
 
@@ -208,7 +242,18 @@ def run(cfg: Dict[str, Any], args: argparse.Namespace) -> int:
         t_stats, n_stats = time.perf_counter(), 0
 
         for item in engine.stream():
-            if preview:
+            if use_overlay and overlay is not None and sensors is not None:
+                from core.stream_service import rotate_output_frame
+
+                frame = overlay.apply(item, sensors.latest())
+                hw_frame = rotate_output_frame(frame, rotate_deg) if rotate_deg else frame
+                payload = driver.encode(hw_frame)
+                if preview:
+                    cv2.imshow(PREVIEW_WINDOW, frame)
+                    key = cv2.waitKey(1) & 0xFF
+                    if key in (ord("q"), 27) or cv2.getWindowProperty(PREVIEW_WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+                        raise StopStreaming
+            elif preview:
                 frame, payload = item
                 cv2.imshow(PREVIEW_WINDOW, frame)
                 key = cv2.waitKey(1) & 0xFF
@@ -246,6 +291,8 @@ def run(cfg: Dict[str, Any], args: argparse.Namespace) -> int:
     finally:
         engine.close()
         driver.disconnect()
+        if sensors is not None:
+            sensors.stop()
         if cv2 is not None:
             cv2.destroyAllWindows()
     log.info("Hoàn tất: %d khung, %.1f MB.", driver.frames_sent, driver.bytes_sent / 1048576)
@@ -261,6 +308,11 @@ def main(argv=None) -> int:
 
     if args.list_drivers:
         list_drivers()
+        return 0
+    if args.web:
+        from web_app import run_web_server
+
+        run_web_server(config_path=args.config, port=args.port, open_browser=True)
         return 0
     try:
         return run(cfg, args)

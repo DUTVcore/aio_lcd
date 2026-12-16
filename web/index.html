@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AIO LCD Studio — Valkyrie B360-GT</title>
+  <style>
+    :root {
+      --bg: #070b13;
+      --bg-card: #0e1422;
+      --bg-card-2: #141c2f;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hi: rgba(0, 229, 255, 0.45);
+      --text: #eef3fb;
+      --muted: #8b9bb4;
+      --accent: #00e5ff;
+      --accent-2: #ff3d71;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 15% 0%, #111c35 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 28px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10, 15, 26, 0.82);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--accent), #3b82f6);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #03101c;
+      font-size: 15px;
+      box-shadow: 0 0 22px rgba(0, 229, 255, 0.35);
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.3px; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .header-badges {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+    .dot.err { background: var(--err); }
+
+    /* Layout */
+    main {
+      max-width: 1340px;
+      margin: 0 auto;
+      padding: 24px 28px 48px;
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 1020px) {
+      main { grid-template-columns: 1fr; padding: 16px; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+    }
+    .left-col {
+      position: sticky;
+      top: 86px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    @media (max-width: 1020px) { .left-col { position: static; } }
+
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Pump LCD Bezel Preview */
+    .pump-shell {
+      background: linear-gradient(145deg, #1b2438, #090d16);
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-radius: 28px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 16px 40px rgba(0,0,0,0.55);
+    }
+    .screen-frame {
+      width: 336px;
+      height: 336px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid rgba(0, 229, 255, 0.28);
+      position: relative;
+      transition: border-radius 0.25s ease;
+      box-shadow: 0 0 30px rgba(0, 229, 255, 0.12);
+    }
+    .screen-frame.round-bezel { border-radius: 50%; }
+    .screen-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .screen-meta {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 12px;
+      padding: 0 4px;
+    }
+
+    /* Stream buttons */
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+      width: 100%;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--bg-card-2);
+      color: var(--text);
+      padding: 10px 15px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+    button:hover { border-color: rgba(255, 255, 255, 0.25); background: #1c2740; }
+    button.primary {
+      flex: 1;
+      background: linear-gradient(135deg, #00c6ff, #0072ff);
+      color: #fff;
+      border: none;
+      box-shadow: 0 4px 16px rgba(0, 140, 255, 0.35);
+    }
+    button.primary:hover { filter: brightness(1.1); }
+    button.danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+    button.danger:hover { background: rgba(239, 68, 68, 0.28); }
+
+    .error-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+      font-size: 12px;
+      width: 100%;
+    }
+
+    /* Sensor Telemetry Grid */
+    .sensor-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    .sensor-tile {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+    }
+    .sensor-tile .lbl { font-size: 11px; font-weight: 700; color: var(--muted); }
+    .sensor-tile .val { font-size: 21px; font-weight: 800; margin: 3px 0 2px; }
+    .sensor-tile .sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sensor-note {
+      margin-top: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.03);
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px dashed var(--border);
+    }
+
+    /* Controls */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 680px) { .preset-grid { grid-template-columns: repeat(2, 1fr); } }
+    .preset-btn {
+      padding: 12px 10px;
+      border-radius: 12px;
+      text-align: left;
+      background: var(--bg-card-2);
+      border: 1.5px solid var(--border);
+    }
+    .preset-btn.active {
+      border-color: var(--accent);
+      background: rgba(0, 229, 255, 0.1);
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.14);
+    }
+    .preset-btn .p-name { font-size: 13px; font-weight: 700; display: block; }
+    .preset-btn .p-desc { font-size: 11px; color: var(--muted); margin-top: 3px; display: block; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field label {
+      font-size: 12.5px;
+      color: var(--muted);
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+    }
+    input[type="text"], select {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    input[type="text"]:focus, select:focus { border-color: var(--accent); }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .color-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+    .color-pick {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      padding: 6px 11px;
+      border-radius: 10px;
+      font-size: 12.5px;
+    }
+    input[type="color"] {
+      border: none;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip input { accent-color: var(--accent); cursor: pointer; }
+    .chip.on { border-color: rgba(0, 229, 255, 0.45); background: rgba(0, 229, 255, 0.09); }
+
+    /* Media Library */
+    .upload-zone {
+      border: 1.5px dashed rgba(0, 229, 255, 0.4);
+      background: rgba(0, 229, 255, 0.04);
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 14px;
+      transition: background 0.15s;
+    }
+    .upload-zone:hover { background: rgba(0, 229, 255, 0.09); }
+    .upload-zone p { font-size: 13px; font-weight: 600; }
+    .upload-zone span { font-size: 11.5px; color: var(--muted); }
+
+    .media-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 9px;
+      max-height: 250px;
+      overflow-y: auto;
+      margin-bottom: 14px;
+    }
+    .media-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      background: var(--bg-card-2);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .media-item.active {
+      border-color: var(--accent);
+      background: rgba(0, 229, 255, 0.1);
+    }
+    .media-item .m-info { overflow: hidden; }
+    .media-item .m-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-item .m-tag { font-size: 10.5px; color: var(--muted); text-transform: uppercase; }
+    .media-item .del-btn {
+      padding: 3px 7px;
+      font-size: 11px;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+    }
+    .media-item .del-btn:hover { color: #fca5a5; background: rgba(239, 68, 68, 0.2); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-logo">VK</div>
+      <div>
+        <h1>AIO LCD Studio</h1>
+        <p>Điều khiển màn hình Valkyrie B360-GT (480×480 RGB565)</p>
+      </div>
+    </div>
+    <div class="header-badges">
+      <div class="badge" id="usbBadge"><span class="dot" id="usbDot"></span><span id="usbText">Đang kiểm tra USB...</span></div>
+      <div class="badge" id="streamBadge"><span class="dot" id="streamDot"></span><span id="streamText">Đã dừng</span></div>
+      <div class="badge" id="fpsBadge">0.0 FPS</div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Cột trái: Khung màn hình B360-GT Live + Cảm biến -->
+    <section class="left-col">
+      <div class="card">
+        <div class="card-title">
+          <span>Xem trước 1:1 (480×480)</span>
+          <label style="font-size:11.5px; cursor:pointer; text-transform:none;">
+            <input type="checkbox" id="bezelRoundChk" style="accent-color:var(--accent);" /> Khung tròn thử nghiệm
+          </label>
+        </div>
+
+        <div class="pump-shell">
+          <div class="screen-frame" id="screenFrame">
+            <img id="previewImg" src="/api/preview.jpg" alt="B360-GT Live Preview" />
+          </div>
+          <div class="screen-meta">
+            <span id="serialText">SN: --</span>
+            <span id="statsText">0 khung · 0.0 MB</span>
+          </div>
+
+          <div class="btn-row">
+            <button class="primary" id="startBtn" onclick="toggleStream(true)">▶ Phát lên màn B360-GT</button>
+            <button class="danger" id="stopBtn" onclick="toggleStream(false)">■ Dừng</button>
+          </div>
+
+          <div class="field" style="width:100%; margin-top:14px;">
+            <label>
+              <span>Độ sáng màn hình (Hardware)</span>
+              <strong id="brightVal">80%</strong>
+            </label>
+            <input type="range" id="brightRange" min="5" max="100" value="80" />
+          </div>
+
+          <div class="error-banner" id="errorBanner"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Cảm biến hệ thống Live</span>
+          <span id="sensorSources" style="font-size:11px; text-transform:none; color:var(--accent);">--</span>
+        </div>
+        <div class="sensor-grid">
+          <div class="sensor-tile">
+            <div class="lbl">CPU</div>
+            <div class="val" id="sCpuTemp" style="color:var(--accent);">--°C</div>
+            <div class="sub" id="sCpuLoad">Tải --%</div>
+          </div>
+          <div class="sensor-tile">
+            <div class="lbl">GPU</div>
+            <div class="val" id="sGpuTemp" style="color:var(--accent-2);">--°C</div>
+            <div class="sub" id="sGpuLoad">Tải --%</div>
+          </div>
+          <div class="sensor-tile">
+            <div class="lbl">RAM</div>
+            <div class="val" id="sRamPct">--%</div>
+            <div class="sub" id="sRamUsed">-- / -- GB</div>
+          </div>
+        </div>
+        <div class="sensor-note" id="hwSummary">
+          💡 Mạch USB màn B360-GT (<code>374A:A005</code>) không có cảm biến nhiệt nước riêng; dữ liệu đang đọc trực tiếp từ máy. Nếu bật thêm <b>HWiNFO64 (Shared Memory)</b> hoặc <b>LibreHardwareMonitor</b>, app sẽ tự nhận thêm CPU Package, nhiệt nước &amp; vòng tua bơm.
+        </div>
+      </div>
+    </section>
+
+    <!-- Cột phải: Chỉnh HUD, Hình nền/Video, Thiết bị -->
+    <section class="right-col">
+      <!-- 1. Overlay HUD Studio -->
+      <div class="card">
+        <div class="card-title">
+          <span>1. Giao diện Cảm biến &amp; Đồng hồ (HUD Overlay)</span>
+          <label class="chip" style="margin:0; padding:4px 10px;">
+            <input type="checkbox" id="ovEnabled" onchange="pushOverlay()" /> Hiển thị HUD
+          </label>
+        </div>
+
+        <div class="preset-grid" id="presetGrid">
+          <button class="preset-btn" data-preset="cyber_ring" onclick="selectPreset('cyber_ring')">
+            <span class="p-name">Cyber Ring</span>
+            <span class="p-desc">Vòng cung đôi CPU/GPU &amp; đồng hồ tâm</span>
+          </button>
+          <button class="preset-btn" data-preset="minimal_hud" onclick="selectPreset('minimal_hud')">
+            <span class="p-name">Minimal Dock</span>
+            <span class="p-desc">Thanh kính mờ gọn để khoe Video/GIF</span>
+          </button>
+          <button class="preset-btn" data-preset="dual_gauge" onclick="selectPreset('dual_gauge')">
+            <span class="p-name">Dual Gauge</span>
+            <span class="p-desc">Đồng hồ đôi thể thao CPU &amp; GPU</span>
+          </button>
+          <button class="preset-btn" data-preset="clean_clock" onclick="selectPreset('clean_clock')">
+            <span class="p-name">Clean Clock</span>
+            <span class="p-desc">Giờ lớn nổi bật + thanh tiến trình</span>
+          </button>
+        </div>
+
+        <div class="toggles">
+          <label class="chip"><input type="checkbox" id="ovCpu" onchange="pushOverlay()" /> CPU</label>
+          <label class="chip"><input type="checkbox" id="ovGpu" onchange="pushOverlay()" /> GPU</label>
+          <label class="chip"><input type="checkbox" id="ovRam" onchange="pushOverlay()" /> RAM</label>
+          <label class="chip"><input type="checkbox" id="ovClock" onchange="pushOverlay()" /> Đồng hồ</label>
+          <label class="chip"><input type="checkbox" id="ovExtra" onchange="pushOverlay()" /> Điện năng / VRAM / Bơm</label>
+          <label class="chip"><input type="checkbox" id="ovRoundMask" onchange="pushOverlay()" /> Cắt viền tròn đen</label>
+        </div>
+
+        <div class="form-grid" style="margin-top:12px;">
+          <div class="field">
+            <label>Tiêu đề trên màn hình</label>
+            <input type="text" id="ovTitle" maxlength="28" placeholder="VALKYRIE B360-GT" oninput="debouncedOverlay()" />
+          </div>
+          <div class="field">
+            <label>Chỉ số chính hiển thị to</label>
+            <div style="display:flex; gap:8px;">
+              <select id="ovCpuMetric" style="flex:1;" onchange="pushOverlay()">
+                <option value="temp">CPU: Nhiệt độ (°C)</option>
+                <option value="load">CPU: Mức tải (%)</option>
+              </select>
+              <select id="ovGpuMetric" style="flex:1;" onchange="pushOverlay()">
+                <option value="temp">GPU: Nhiệt độ (°C)</option>
+                <option value="load">GPU: Mức tải (%)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label><span>Làm tối nền Video/Ảnh</span><strong id="dimVal">25%</strong></label>
+            <input type="range" id="ovDim" min="0" max="85" value="25" oninput="debouncedOverlay()" />
+          </div>
+          <div class="field">
+            <label><span>Cỡ chữ HUD</span><strong id="fontVal">100%</strong></label>
+            <input type="range" id="ovFont" min="75" max="135" value="100" oninput="debouncedOverlay()" />
+          </div>
+          <div class="field">
+            <label><span>Dịch chuyển dọc (Offset Y)</span><strong id="offYVal">0 px</strong></label>
+            <input type="range" id="ovOffsetY" min="-110" max="110" value="0" oninput="debouncedOverlay()" />
+          </div>
+          <div class="field">
+            <label>Màu sắc chủ đạo</label>
+            <div class="color-row">
+              <div class="color-pick"><input type="color" id="ovAccent" value="#00e5ff" oninput="debouncedOverlay()" /> CPU</div>
+              <div class="color-pick"><input type="color" id="ovSecond" value="#ff3d71" oninput="debouncedOverlay()" /> GPU</div>
+              <div class="color-pick"><input type="color" id="ovText" value="#ffffff" oninput="debouncedOverlay()" /> Chữ</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Media Background & Video/GIF -->
+      <div class="card">
+        <div class="card-title">
+          <span>2. Hình nền · GIF · Video (480×480)</span>
+          <span id="cacheBadge" style="font-size:11px; color:var(--ok); text-transform:none;"></span>
+        </div>
+
+        <input type="file" id="fileInput" accept=".mp4,.gif,.webm,.avi,.mov,.png,.jpg,.jpeg,.webp,.bmp" hidden />
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+          <p id="uploadText">＋ Tải lên Video (.mp4, .webm), Ảnh động (.gif) hoặc Ảnh tĩnh (.png, .jpg, .webp)</p>
+          <span>Tự động cắt tâm 480×480 và cache vòng lặp vào RAM (~0% CPU)</span>
+        </div>
+
+        <div class="media-list" id="mediaList"></div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label>Chế độ căn khung (Scale Mode)</label>
+            <select id="mScale" onchange="pushMedia()">
+              <option value="crop">Crop — Cắt tâm lấp đầy màn 480×480 (Khuyên dùng)</option>
+              <option value="fit">Fit — Giữ nguyên khung gốc (thêm viền đen)</option>
+              <option value="stretch">Stretch — Kéo giãn vừa khít</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Xoay hướng lắp bơm (Rotate)</label>
+            <select id="mRotate" onchange="pushMedia()">
+              <option value="0">0° (Mặc định)</option>
+              <option value="90">90° theo chiều kim đồng hồ</option>
+              <option value="180">180° (Lắp ngược)</option>
+              <option value="270">270°</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Giới hạn tốc độ khung hình (FPS)</label>
+            <select id="mFps" onchange="pushMedia()">
+              <option value="15">15 FPS (Siêu tiết kiệm)</option>
+              <option value="24">24 FPS (Chuẩn Anime / Phim)</option>
+              <option value="30">30 FPS (Mượt — Khuyên dùng cho B360-GT)</option>
+              <option value="45">45 FPS</option>
+              <option value="60">60 FPS (Tối đa băng thông USB 2.0)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Màu nền đơn sắc nhanh</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input type="color" id="solidColorPick" value="#0b1020" />
+              <button type="button" onclick="applySolidBg()">Áp dụng nền màu tĩnh</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Thiết bị phần cứng -->
+      <div class="card">
+        <div class="card-title">
+          <span>3. Phần cứng AIO &amp; Chế độ chạy</span>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Driver màn hình AIO</label>
+            <select id="devSelect" onchange="pushDevice()"></select>
+          </div>
+          <div class="field">
+            <label>Chế độ kết nối</label>
+            <label class="chip" style="width:fit-content;">
+              <input type="checkbox" id="simChk" onchange="pushDevice()" /> Chạy giả lập (không ghi ra cổng USB)
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentPreset = "cyber_ring";
+    let currentMediaSource = "test_pattern";
+    let overlayTimer = null;
+    let brightTimer = null;
+    let uiInitialized = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    $("bezelRoundChk").addEventListener("change", (e) => {
+      $("screenFrame").classList.toggle("round-bezel", e.target.checked);
+    });
+
+    $("brightRange").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("brightVal").textContent = v + "%";
+      clearTimeout(brightTimer);
+      brightTimer = setTimeout(() => {
+        fetch("/api/brightness", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ brightness: v })
+        });
+      }, 80);
+    });
+
+    function syncChipStyles() {
+      document.querySelectorAll(".chip input[type='checkbox']").forEach((chk) => {
+        chk.parentElement.classList.toggle("on", chk.checked);
+      });
+    }
+
+    function selectPreset(preset) {
+      currentPreset = preset;
+      document.querySelectorAll(".preset-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.preset === preset);
+      });
+      pushOverlay();
+    }
+
+    function collectOverlayPayload() {
+      const dim = Number($("ovDim").value);
+      const font = Number($("ovFont").value);
+      const offY = Number($("ovOffsetY").value);
+      $("dimVal").textContent = dim + "%";
+      $("fontVal").textContent = font + "%";
+      $("offYVal").textContent = offY + " px";
+      syncChipStyles();
+      return {
+        enabled: $("ovEnabled").checked,
+        preset: currentPreset,
+        round_mask: $("ovRoundMask").checked,
+        dim_background: +(dim / 100).toFixed(2),
+        font_scale: +(font / 100).toFixed(2),
+        offset_y: offY,
+        custom_title: $("ovTitle").value,
+        cpu_metric: $("ovCpuMetric").value,
+        gpu_metric: $("ovGpuMetric").value,
+        show_cpu: $("ovCpu").checked,
+        show_gpu: $("ovGpu").checked,
+        show_ram: $("ovRam").checked,
+        show_clock: $("ovClock").checked,
+        show_extra: $("ovExtra").checked,
+        accent_color: $("ovAccent").value,
+        secondary_color: $("ovSecond").value,
+        text_color: $("ovText").value
+      };
+    }
+
+    async function pushOverlay() {
+      const body = collectOverlayPayload();
+      await fetch("/api/overlay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    }
+
+    function debouncedOverlay() {
+      collectOverlayPayload();
+      clearTimeout(overlayTimer);
+      overlayTimer = setTimeout(pushOverlay, 70);
+    }
+
+    async function pushMedia(sourceOverride = null) {
+      if (sourceOverride !== null) currentMediaSource = sourceOverride;
+      const payload = {
+        source: currentMediaSource,
+        scale_mode: $("mScale").value,
+        rotate: Number($("mRotate").value),
+        fps: Number($("mFps").value)
+      };
+      await fetch("/api/media", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      await loadMediaList();
+    }
+
+    function applySolidBg() {
+      pushMedia("solid:" + $("solidColorPick").value);
+    }
+
+    async function pushDevice() {
+      syncChipStyles();
+      await fetch("/api/device", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          device: $("devSelect").value,
+          simulate: $("simChk").checked
+        })
+      });
+      await pollStatus();
+    }
+
+    async function toggleStream(start) {
+      const url = start ? "/api/stream/start" : "/api/stream/stop";
+      await fetch(url, { method: "POST" });
+      await pollStatus();
+    }
+
+    async function loadMediaList() {
+      const res = await fetch("/api/media/list");
+      const data = await res.json();
+      currentMediaSource = data.current || currentMediaSource;
+      const box = $("mediaList");
+      box.innerHTML = "";
+      for (const item of data.items) {
+        const div = document.createElement("div");
+        div.className = "media-item" + (item.id === currentMediaSource ? " active" : "");
+        div.onclick = () => pushMedia(item.id);
+        const info = document.createElement("div");
+        info.className = "m-info";
+        const sizeTxt = item.size_kb ? ` · ${item.size_kb} KB` : "";
+        info.innerHTML = `<div class="m-name" title="${item.name}">${item.name}</div><div class="m-tag">${item.kind}${sizeTxt}</div>`;
+        div.appendChild(info);
+
+        if (item.kind !== "builtin") {
+          const del = document.createElement("button");
+          del.className = "del-btn";
+          del.textContent = "✕";
+          del.title = "Xóa file";
+          del.onclick = async (ev) => {
+            ev.stopPropagation();
+            await fetch(`/api/media?id=${encodeURIComponent(item.id)}`, { method: "DELETE" });
+            await loadMediaList();
+          };
+          div.appendChild(del);
+        }
+        box.appendChild(div);
+      }
+    }
+
+    // Upload file
+    $("fileInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      await uploadFile(file);
+      e.target.value = "";
+    });
+
+    const uz = $("uploadZone");
+    uz.addEventListener("dragover", (e) => { e.preventDefault(); });
+    uz.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      if (e.dataTransfer.files.length) await uploadFile(e.dataTransfer.files[0]);
+    });
+
+    async function uploadFile(file) {
+      $("uploadText").textContent = `⏳ Đang tải lên ${file.name}...`;
+      const fd = new FormData();
+      fd.append("file", file);
+      try {
+        const res = await fetch("/api/media/upload?activate=true", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Lỗi tải file");
+        currentMediaSource = data.saved.id;
+        $("uploadText").textContent = `✓ Đã áp dụng: ${data.saved.name}`;
+        await loadMediaList();
+      } catch (err) {
+        $("uploadText").textContent = `⚠ ${err.message}`;
+      }
+    }
+
+    function hydrateFormOnce(st) {
+      if (uiInitialized) return;
+      uiInitialized = true;
+
+      const cfg = st.config || {};
+      const ov = cfg.overlay || {};
+      const m = cfg.media || {};
+
+      // Drivers dropdown
+      const sel = $("devSelect");
+      sel.innerHTML = "";
+      for (const d of (st.drivers || [])) {
+        const opt = document.createElement("option");
+        opt.value = d.id;
+        opt.textContent = `${d.name} (${d.resolution} ${d.color_format.toUpperCase()})${d.verified ? " ✓" : ""}`;
+        sel.appendChild(opt);
+      }
+      sel.value = st.device || "valkyrie_b360gt";
+      $("simChk").checked = !!st.simulate;
+
+      $("brightRange").value = st.brightness ?? 80;
+      $("brightVal").textContent = (st.brightness ?? 80) + "%";
+
+      currentPreset = ov.preset || "cyber_ring";
+      document.querySelectorAll(".preset-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.preset === currentPreset);
+      });
+
+      $("ovEnabled").checked = ov.enabled !== false;
+      $("ovRoundMask").checked = !!ov.round_mask;
+      $("ovCpu").checked = ov.show_cpu !== false;
+      $("ovGpu").checked = ov.show_gpu !== false;
+      $("ovRam").checked = ov.show_ram !== false;
+      $("ovClock").checked = ov.show_clock !== false;
+      $("ovExtra").checked = ov.show_extra !== false;
+      $("ovTitle").value = ov.custom_title ?? "VALKYRIE B360-GT";
+      $("ovCpuMetric").value = ov.cpu_metric || "temp";
+      $("ovGpuMetric").value = ov.gpu_metric || "temp";
+
+      const dim = Math.round((ov.dim_background ?? 0.25) * 100);
+      const font = Math.round((ov.font_scale ?? 1.0) * 100);
+      const offY = ov.offset_y ?? 0;
+      $("ovDim").value = dim; $("dimVal").textContent = dim + "%";
+      $("ovFont").value = font; $("fontVal").textContent = font + "%";
+      $("ovOffsetY").value = offY; $("offYVal").textContent = offY + " px";
+
+      $("ovAccent").value = ov.accent_color || "#00e5ff";
+      $("ovSecond").value = ov.secondary_color || "#ff3d71";
+      $("ovText").value = ov.text_color || "#ffffff";
+
+      currentMediaSource = m.source || "test_pattern";
+      $("mScale").value = m.scale_mode || "crop";
+      $("mRotate").value = String(m.rotate ?? 0);
+      $("mFps").value = String([15,24,30,45,60].includes(Number(m.fps)) ? Number(m.fps) : 30);
+
+      syncChipStyles();
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const st = await res.json();
+        hydrateFormOnce(st);
+
+        // USB status
+        const usbOk = st.b360gt_usb_detected;
+        $("usbDot").className = "dot " + (usbOk ? "ok" : "warn");
+        $("usbText").textContent = usbOk ? "B360-GT USB (374A:A005)" : "Chưa thấy USB 374A:A005";
+
+        // Stream status
+        $("streamDot").className = "dot " + (st.is_streaming ? "ok" : (st.last_error ? "err" : ""));
+        $("streamText").textContent = st.is_streaming
+          ? (st.simulate ? "Đang chạy (Giả lập)" : "Đang phát lên màn")
+          : "Đang tạm dừng";
+        $("fpsBadge").textContent = `${(st.actual_fps || 0).toFixed(1)} FPS`;
+
+        const dinfo = st.device_info || {};
+        $("serialText").textContent = dinfo.serial ? `SN: ${dinfo.serial}` : "SN: Vk-Copl-08 (480×480)";
+        $("statsText").textContent = `${st.frames_sent || 0} khung · ${(st.mb_sent || 0).toFixed(1)} MB`;
+        $("cacheBadge").textContent = st.is_cached ? "⚡ Đang phát từ RAM Cache (~0% CPU)" : "";
+
+        const errBox = $("errorBanner");
+        if (st.last_error) {
+          errBox.style.display = "block";
+          let hint = "";
+          if (st.last_error.includes("Access denied")) {
+            hint = " — Hãy tắt phần mềm MythCool đang mở để nhường quyền cổng WinUSB.";
+          }
+          errBox.textContent = "⚠ " + st.last_error + hint;
+        } else {
+          errBox.style.display = "none";
+        }
+
+        // Sensors
+        const s = st.sensors || {};
+        $("sensorSources").textContent = (s.sources || []).join(" · ");
+        $("sCpuTemp").textContent = s.cpu_temp_c != null ? `${Math.round(s.cpu_temp_c)}°C` : "--°C";
+        $("sCpuLoad").textContent = `Tải ${Math.round(s.cpu_percent || 0)}% · ${Math.round(s.cpu_freq_mhz || 0)} MHz`;
+        $("sGpuTemp").textContent = s.gpu_temp_c != null ? `${Math.round(s.gpu_temp_c)}°C` : "--°C";
+        const gpW = s.gpu_power_w != null ? ` · ${Math.round(s.gpu_power_w)}W` : "";
+        $("sGpuLoad").textContent = `Tải ${s.gpu_percent != null ? Math.round(s.gpu_percent) : "--"}%${gpW}`;
+        $("sRamPct").textContent = `${Math.round(s.ram_percent || 0)}%`;
+        $("sRamUsed").textContent = `${(s.ram_used_gb || 0).toFixed(1)} / ${(s.ram_total_gb || 0).toFixed(0)} GB`;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    let isStreamingNow = false;
+    let previewBusy = false;
+
+    function tickPreview() {
+      if (document.hidden || previewBusy) return;
+      previewBusy = true;
+      const nextUrl = "/api/preview.jpg?t=" + Date.now();
+      const loader = new Image();
+      loader.onload = () => {
+        $("previewImg").src = nextUrl;
+        previewBusy = false;
+      };
+      loader.onerror = () => { previewBusy = false; };
+      loader.src = nextUrl;
+    }
+
+    loadMediaList();
+    pollStatus();
+    setInterval(pollStatus, 1000);
+    setInterval(() => {
+      tickPreview();
+    }, 150);
+  </script>
+</body>
+</html>

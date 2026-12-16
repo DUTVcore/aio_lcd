@@ -150,7 +150,7 @@ def _platform_hint() -> str:
 
 
 class UsbBulkDevice:
-    """Mở thiết bị theo VID/PID, claim interface và ghi qua endpoint Bulk OUT."""
+    """Mở thiết bị theo VID/PID, claim interface, ghi qua Bulk OUT (và đọc Bulk IN nếu có)."""
 
     def __init__(
         self,
@@ -159,6 +159,7 @@ class UsbBulkDevice:
         *,
         interface: int = 0,
         endpoint_out: Optional[int] = None,
+        endpoint_in: Optional[int] = None,
         timeout_ms: int = 1000,
         chunk_size: int = 0,
     ):
@@ -166,11 +167,13 @@ class UsbBulkDevice:
         self.pid = pid
         self.interface = interface
         self.endpoint_out = endpoint_out
+        self.endpoint_in = endpoint_in
         self.timeout_ms = timeout_ms
         self.chunk_size = max(0, chunk_size)  # 0 = gửi cả khung trong 1 lần (libusb tự chia gói)
         self._usb = None
         self._dev = None
         self._ep = None
+        self._ep_in = None
         self._claimed = False
         self._detached = False
 
@@ -181,6 +184,10 @@ class UsbBulkDevice:
     @property
     def endpoint_address(self) -> Optional[int]:
         return None if self._ep is None else int(self._ep.bEndpointAddress)
+
+    @property
+    def endpoint_in_address(self) -> Optional[int]:
+        return None if self._ep_in is None else int(self._ep_in.bEndpointAddress)
 
     def open(self) -> None:
         if self.is_open:
@@ -231,6 +238,17 @@ class UsbBulkDevice:
                     f"Không tìm thấy endpoint Bulk OUT trên interface {self.interface} "
                     "(đặt 'endpoint_out' trong config.json theo kết quả Wireshark)."
                 )
+            if self.endpoint_in is not None:
+                ep_in = usb.util.find_descriptor(intf, bEndpointAddress=self.endpoint_in)
+            else:
+                ep_in = usb.util.find_descriptor(
+                    intf,
+                    custom_match=lambda e: (
+                        usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_IN
+                        and usb.util.endpoint_type(e.bmAttributes) == usb.util.ENDPOINT_TYPE_BULK
+                    ),
+                )
+            self._ep_in = ep_in  # có thể None: nhiều màn chỉ nhận, không trả lời
             self._ep = ep
         except usb.core.USBError as exc:
             self.close()
@@ -251,6 +269,35 @@ class UsbBulkDevice:
                 self._ep.write(data, self.timeout_ms)
         except self._usb.core.USBError as exc:
             raise TransportError(f"Ghi Bulk thất bại: {exc}") from exc
+
+    def write_zlp(self) -> None:
+        """Gửi gói rỗng (Zero-Length Packet) để báo kết thúc một lượt truyền."""
+        if self._ep is None:
+            raise TransportError("Thiết bị USB chưa được mở")
+        try:
+            self._ep.write(b"", self.timeout_ms)
+        except self._usb.core.USBError as exc:
+            raise TransportError(f"Ghi ZLP thất bại: {exc}") from exc
+
+    def read(self, size: int = 512, timeout_ms: Optional[int] = None) -> bytes:
+        """Đọc từ endpoint Bulk IN. Hết thời gian chờ → TransportError."""
+        if self._ep_in is None:
+            raise TransportError("Thiết bị không có endpoint Bulk IN")
+        try:
+            return bytes(self._ep_in.read(size, self.timeout_ms if timeout_ms is None else timeout_ms))
+        except self._usb.core.USBError as exc:
+            raise TransportError(f"Đọc Bulk thất bại: {exc}") from exc
+
+    def drain(self, timeout_ms: int = 30, max_packets: int = 16) -> int:
+        """Bỏ các gói IN còn tồn (phản hồi cũ). Trả về số gói đã bỏ."""
+        count = 0
+        while self._ep_in is not None and count < max_packets:
+            try:
+                self._ep_in.read(4096, timeout_ms)
+            except Exception:
+                break
+            count += 1
+        return count
 
     def control_transfer(self, step: ControlTransfer) -> Optional[bytes]:
         if self._dev is None:
@@ -277,6 +324,7 @@ class UsbBulkDevice:
     def close(self) -> None:
         usb, dev = self._usb, self._dev
         self._ep = None
+        self._ep_in = None
         if dev is None:
             return
         if self._claimed:

@@ -29,6 +29,7 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 TEST_PATTERN = "test_pattern"
+DARK_GRID = "dark_grid"
 IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".bmp", ".webp", ".tif", ".tiff"})
 SCALE_MODES = ("crop", "fit", "stretch")
 _ROTATIONS = {
@@ -177,6 +178,75 @@ class _Source:
 
     def close(self) -> None:
         pass
+
+
+class _DarkGridSource(_Source):
+    """Nền tối công nghệ chuyển động nhẹ (hợp làm nền dashboard cảm biến)."""
+
+    def __init__(self, width: int, height: int, fps: float = 20.0, seconds: float = 4.0):
+        self.fps = fps
+        self._w, self._h = width, height
+        self._count = max(1, int(fps * seconds))
+        self._index = 0
+
+        yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+        nx = (xx - width / 2) / (max(1, width) / 2)
+        ny = (yy - height / 2) / (max(1, height) / 2)
+        r2 = nx * nx + ny * ny
+        vignette = np.clip(1.0 - 0.65 * r2, 0.15, 1.0)
+        b = (34.0 * vignette).astype(np.uint8)
+        g = (20.0 * vignette).astype(np.uint8)
+        r = (12.0 * vignette).astype(np.uint8)
+        base = np.dstack([b, g, r])
+        # Lưới chấm mờ kiểu cyber
+        step = max(16, min(width, height) // 16)
+        base[::step, ::step] = np.clip(base[::step, ::step].astype(np.int16) + 28, 0, 255).astype(np.uint8)
+        self._base = base
+
+    def read(self) -> Optional[np.ndarray]:
+        if self._index >= self._count:
+            return None
+        frame = self._base.copy()
+        t = self._index / self._count
+        self._index += 1
+        w, h = self._w, self._h
+        side = min(w, h)
+        center = (w // 2, h // 2)
+        ang = int(360 * t)
+        rad = max(8, side // 2 - 6)
+        cv2.ellipse(frame, center, (rad, rad), 0, ang, ang + 55, (95, 70, 20), 2, cv2.LINE_AA)
+        cv2.ellipse(frame, center, (rad, rad), 0, ang + 180, ang + 235, (60, 30, 80), 2, cv2.LINE_AA)
+        return frame
+
+    def rewind(self) -> None:
+        self._index = 0
+
+
+class _SolidSource(_Source):
+    """Nền màu tĩnh dạng 'solid:#0B1020'."""
+
+    is_static = True
+
+    def __init__(self, width: int, height: int, hex_color: str):
+        s = hex_color.strip().lstrip("#")
+        if len(s) == 3:
+            s = "".join(c * 2 for c in s)
+        try:
+            bgr = (int(s[4:6], 16), int(s[2:4], 16), int(s[0:2], 16)) if len(s) == 6 else (24, 16, 10)
+        except ValueError:
+            bgr = (24, 16, 10)
+        self._image = np.full((height, width, 3), bgr, dtype=np.uint8)
+        self._served = False
+        self.fps = 1.0
+
+    def read(self) -> Optional[np.ndarray]:
+        if self._served:
+            return None
+        self._served = True
+        return self._image
+
+    def rewind(self) -> None:
+        self._served = False
 
 
 class _ImageSource(_Source):
@@ -385,6 +455,10 @@ class MediaEngine:
     def _open_source(source: str, width: int, height: int, hw_decode: bool) -> _Source:
         if source == TEST_PATTERN:
             return _PatternSource(width, height)
+        if source == DARK_GRID:
+            return _DarkGridSource(width, height)
+        if isinstance(source, str) and source.lower().startswith("solid:"):
+            return _SolidSource(width, height, source.split(":", 1)[1])
         if not os.path.isfile(source):
             raise FileNotFoundError(f"Không tìm thấy file media: {source}")
         if os.path.splitext(source)[1].lower() in IMAGE_EXTENSIONS:

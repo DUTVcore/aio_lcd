@@ -1,5 +1,8 @@
 """
-Driver Valkyrie B360-GT — chip cầu hiển thị USB MacroSilicon MS9132.
+Driver chip cầu hiển thị USB MacroSilicon MS9132 (giao thức ms912x).
+
+LƯU Ý: Valkyrie B360-GT bản thực tế (USB 374A:A005) KHÔNG dùng giao thức này — hãy dùng
+driver `valkyrie_b360gt`. Driver này giữ lại cho các màn dùng chip MS9132 thật (345F:9132).
 
 Giao thức khung hình (frame_protocol = "ms912x"), tham khảo driver Linux mã nguồn mở
 `ms912x` (MS9120/MS9132):
@@ -37,8 +40,8 @@ _PROTOCOLS = ("ms912x", "raw")
 
 class ValkyrieMS9132Driver(BaseDriver):
     DRIVER_ID = "valkyrie_ms9132"
-    ALIASES = ("b360_gt", "valkyrie_b360", "ms9132")
-    DISPLAY_NAME = "Valkyrie B360-GT (MS9132)"
+    ALIASES = ("ms9132", "ms912x")
+    DISPLAY_NAME = "MacroSilicon MS9132 (ms912x)"
     DEFAULT_WIDTH = 480
     DEFAULT_HEIGHT = 480
     DEFAULT_FPS = 30

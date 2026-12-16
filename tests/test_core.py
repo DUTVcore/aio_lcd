@@ -12,7 +12,9 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.color_utils import frame_size, make_encoder  # noqa: E402
-from core.media_engine import TEST_PATTERN, FrameScaler, MediaEngine  # noqa: E402
+from core.media_engine import DARK_GRID, TEST_PATTERN, FrameScaler, MediaEngine  # noqa: E402
+from core.overlay import PRESETS, OverlayRenderer  # noqa: E402
+from core.sensors import SensorSnapshot  # noqa: E402
 from core.usb_transport import parse_control_sequence, parse_hex_bytes, parse_int  # noqa: E402
 from drivers import available_drivers, get_driver  # noqa: E402
 
@@ -88,11 +90,21 @@ def test_parsers():
 # ------------------------------------------------------------- drivers -----
 def test_registry_discovers_drivers():
     ids = available_drivers()
-    assert {"valkyrie_ms9132", "nzxt_kraken", "thermalright_xx"} <= set(ids)
+    assert {"valkyrie_b360gt", "valkyrie_ms9132", "nzxt_kraken", "thermalright_xx"} <= set(ids)
+
+
+def test_valkyrie_b360gt_rgb565_payload():
+    drv = get_driver("b360_gt", {"brightness": 85}, simulate=True)
+    assert drv.DRIVER_ID == "valkyrie_b360gt" and drv.VERIFIED
+    payload = drv.encode(solid(480, 480, (0, 0, 255)))  # đỏ trong BGR -> 0xF800 LE
+    assert len(payload) == 480 * 480 * 2
+    assert payload[:2] == b"\x00\xf8"
+    drv.set_brightness(120)
+    assert drv.brightness == 100
 
 
 def test_valkyrie_ms912x_payload():
-    drv = get_driver("b360_gt", {}, simulate=True)
+    drv = get_driver("valkyrie_ms9132", {}, simulate=True)
     payload = drv.encode(solid(480, 480, (0, 0, 0)))
     assert len(payload) == 8 + 480 * 480 * 2 + 8
     assert payload[:8] == struct.pack(">HBHBH", 0xFF00, 0, 0, 30, 480)
@@ -143,3 +155,28 @@ def test_engine_frame_decimation(tmp_path):
         assert sum(1 for _ in engine.stream()) == 30
     finally:
         engine.close()
+
+
+# --------------------------------------------------- overlay & sources -----
+@pytest.mark.parametrize("preset", PRESETS)
+def test_overlay_presets_render(preset):
+    renderer = OverlayRenderer(240, 240, {"preset": preset, "round_mask": True})
+    snap = SensorSnapshot(
+        cpu_percent=42.0, cpu_temp_c=61.5, gpu_percent=78.0, gpu_temp_c=69.0,
+        ram_used_gb=14.2, ram_total_gb=32.0, ram_percent=44.4, gpu_power_w=185.0,
+    )
+    out = renderer.apply(solid(240, 240, (20, 30, 40)), snap)
+    assert out.shape == (240, 240, 3) and out.dtype == np.uint8
+    # Góc ngoài cùng bị cắt đen khi bật round_mask
+    assert out[0, 0].tolist() == [0, 0, 0]
+
+
+def test_virtual_sources_dark_grid_and_solid():
+    for src in (DARK_GRID, "solid:#112233"):
+        eng = MediaEngine(src, 64, 64, fps=10, loop=False)
+        try:
+            first = next(eng.stream())
+            assert first.shape == (64, 64, 3)
+        finally:
+            eng.close()
+

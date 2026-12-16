@@ -1,37 +1,51 @@
 {
-  "device": "valkyrie_ms9132",
+  "device": "valkyrie_b360gt",
   "simulate": false,
   "preview": false,
   "log_level": "INFO",
   "stats_interval": 5,
-
   "media": {
-    "source": "test_pattern",
+    "source": "dark_grid",
     "scale_mode": "crop",
-    "rotate": 0,
+    "rotate": 270,
     "loop": true,
     "fps": 30,
-    "static_fps": 1,
+    "static_fps": 2,
     "cache_mb": 256,
     "prefetch": 3,
     "hw_decode": false
   },
-
   "driver_options": {
-    "vid": "0x345F",
-    "pid": "0x9132",
+    "vid": "0x374A",
+    "pid": "0xA005",
     "width": 480,
     "height": 480,
-    "frame_protocol": "ms912x",
-    "yuv_range": "limited",
+    "brightness": 80,
     "interface": 0,
     "endpoint_out": null,
-    "chunk_size": 0,
-    "timeout_ms": 1000,
-    "init_sequence": [],
-    "deinit_sequence": []
+    "endpoint_in": null,
+    "timeout_ms": 1000
   },
-
+  "overlay": {
+    "enabled": true,
+    "preset": "cyber_ring",
+    "round_mask": false,
+    "dim_background": 0.25,
+    "accent_color": "#00E5FF",
+    "secondary_color": "#FF3D71",
+    "text_color": "#FFFFFF",
+    "show_cpu": true,
+    "show_gpu": true,
+    "show_ram": true,
+    "show_clock": true,
+    "show_extra": true,
+    "cpu_metric": "temp",
+    "gpu_metric": "temp",
+    "custom_title": "VALKYRIE B360-GT",
+    "font_scale": 1.0,
+    "offset_y": 0,
+    "show_liquid": false
+  },
   "reconnect": {
     "enabled": true,
     "delay_sec": 2,

@@ -1,5 +1,13 @@
 numpy>=1.21
 opencv-python>=4.5
+Pillow>=9.0
+psutil>=5.9
 pyusb>=1.2.1
 # libusb-1.0.dll đóng gói sẵn cho Windows/macOS — không cần copy DLL thủ công
 libusb-package>=1.0.26
+# Đọc cảm biến GPU NVIDIA trực tiếp qua NVML (nhẹ hơn gọi nvidia-smi)
+nvidia-ml-py>=12.0
+# Web UI chỉnh màn hình local
+fastapi>=0.100
+uvicorn>=0.23
+python-multipart>=0.0.6

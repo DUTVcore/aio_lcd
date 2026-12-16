@@ -12,21 +12,30 @@ Thay vì phải chạy phần mềm chính hãng nặng nề ngốn hàng trăm 
 AIO_Lite_Streamer/
 │
 ├── core/
-│   ├── media_engine.py      # Luồng nền: đọc video/ảnh, xoay, crop/fit/stretch, giảm FPS & cache RAM.
-│   ├── color_utils.py       # Bộ encoder màu biên dịch sẵn (UYVY, YUYV, RGB565, BGR565, RGBA, JPEG...).
-│   ├── usb_transport.py     # Lớp giao tiếp PyUSB/libusb dùng chung + bộ đọc chuỗi hex & control transfer.
+│   ├── media_engine.py      # Luồng nền: đọc video/ảnh/nền động, xoay, crop/fit/stretch, cache RAM.
+│   ├── overlay.py           # Bộ vẽ HUD cảm biến & đồng hồ 2x supersampling (Cyber Ring, Minimal, Dual Gauge, Clock).
+│   ├── sensors.py           # Thu thập cảm biến nền: psutil, NVML (NVIDIA), HWiNFO64 SM2, LibreHardwareMonitor, ACPI.
+│   ├── stream_service.py    # Điều phối live stream, hot-reload HUD/media, điều chỉnh độ sáng & JPEG preview.
+│   ├── color_utils.py       # Bộ encoder màu biên dịch sẵn (RGB565, UYVY, YUYV, BGR565, RGBA, JPEG...).
+│   ├── usb_transport.py     # Lớp giao tiếp PyUSB/libusb dùng chung (Bulk OUT/IN, ZLP & control transfer).
 │   └── __init__.py
 │
 ├── drivers/                 # THƯ MỤC CỐT LÕI CHO CỘNG ĐỒNG (tự động phát hiện khi thêm file mới)
 │   ├── base_driver.py       # Bản thiết kế gốc (Abstract Base Class - BaseDriver).
-│   ├── valkyrie_ms9132.py   # Driver cho Valkyrie B360-GT (chip MacroSilicon MS9132 - giao thức ms912x/raw).
+│   ├── valkyrie_b360gt.py   # [ĐÃ KIỂM CHỨNG] Driver Valkyrie B360-GT (374A:A005 Vk-Copl-08, RGB565 + chỉnh độ sáng).
+│   ├── valkyrie_ms9132.py   # Driver cho màn chip cầu MacroSilicon MS9132 (345F:9132 - giao thức ms912x).
 │   ├── nzxt_kraken.py       # Driver mẫu cho NZXT Kraken (Z53/Z63/Z73, Kraken 2023, Elite).
 │   ├── thermalright_xx.py   # Driver USB Bulk tổng quát (cấu hình header/length/footer trực tiếp từ JSON).
 │   └── __init__.py          # Tự động quét & đăng ký mọi lớp kế thừa BaseDriver.
 │
-├── tests/
-│   └── test_core.py         # Bộ unit test kiểm tra chuyển đổi màu, đóng gói giao thức & MediaEngine.
+├── web/
+│   └── index.html           # Giao diện Web UI Studio (xem trước 1:1 480x480, chỉnh HUD, upload Video/GIF, độ sáng).
 │
+├── tests/
+│   └── test_core.py         # Bộ unit test kiểm tra chuyển màu, giao thức driver, HUD overlay & MediaEngine.
+│
+├── web_app.py               # Máy chủ FastAPI mở giao diện Web UI chỉnh màn trên trình duyệt.
+├── start_b360gt.bat         # File chạy nhanh Web UI trên Windows.
 ├── main.py                  # Điểm vào CLI: đọc config -> kết nối driver -> stream & tự kết nối lại.
 ├── config.json              # File cấu hình thiết bị, video và chuỗi lệnh khởi tạo USB.
 ├── requirements.txt         # Danh sách thư viện Python.
@@ -58,18 +67,35 @@ AIO_Lite_Streamer/
 pip install -r requirements.txt
 ```
 
-### 2. Gán Driver WinUSB trên Windows (khi chạy với phần cứng thật)
-Để Python (`pyusb`) gửi dữ liệu trực tiếp tới màn hình:
-1. Tắt phần mềm điều khiển gốc của hãng (tránh tranh chấp thiết bị USB).
-2. Tải và mở **[Zadig](https://zadig.akeo.ie/)**.
-3. Chọn `Options` -> `List All Devices`.
-4. Chọn thiết bị màn hình AIO (ví dụ `MS9132`, `USB Display`, v.v.).
-5. Chọn driver đích là **WinUSB** rồi bấm **Replace Driver** / **Install Driver**.
+### 2. Driver USB trên Windows
+- **Với Valkyrie B360-GT (`VID_374A&PID_A005` — `Vk-Copl-08`)**: Thiết bị đã tích hợp sẵn **Microsoft WinUSB** (`MS_COMP_WINUSB`), **KHÔNG cần cài Zadig**. Chỉ cần tắt phần mềm `Myth.Cool` để nhường quyền truy cập cổng USB.
+- **Với các màn AIO đời khác chưa có sẵn WinUSB**:
+  1. Tắt phần mềm điều khiển gốc của hãng.
+  2. Mở **[Zadig](https://zadig.akeo.ie/)** -> `Options` -> `List All Devices`.
+  3. Chọn thiết bị màn hình AIO -> chọn **WinUSB** -> **Replace Driver**.
 
 ---
 
 ## 🎮 Cách sử dụng
 
+### Giao diện Web UI Studio (Khuyên dùng cho Valkyrie B360-GT)
+```bash
+# Mở Web UI chỉnh màn hình trực quan tại http://127.0.0.1:8765 (hoặc nhấp đúp start_b360gt.bat)
+python web_app.py
+
+# Hoặc gọi từ main.py
+python main.py --web --port 8765
+```
+Trong Web UI bạn có thể:
+- Xem trước trực tiếp `1:1` (`480x480`) khung hình đang phát lên màn B360-GT.
+- Đổi **4 giao diện HUD cảm biến** (`Cyber Ring`, `Minimal Dock`, `Dual Gauge`, `Clean Clock`), tùy chỉnh màu, cỡ chữ, tiêu đề, bật/tắt CPU/GPU/RAM/Đồng hồ theo thời gian thực.
+- Tải lên **Video (`.mp4`, `.webm`), GIF động (`.gif`), Ảnh tĩnh (`.png`, `.jpg`, `.webp`)**, xoay `0°/90°/180°/270°`, chọn `Crop/Fit/Stretch` và kéo thanh **Độ sáng phần cứng (`5%..100%`)** tức thời.
+
+### Lưu ý về Cảm biến của Valkyrie B360-GT
+- Qua kiểm chứng giao thức USB của màn hình B360-GT (`374A:A005`), mạch màn hình chỉ trả về thông số panel (`0x0001`: `480x480 RGB565`) và `SN/Firmware` (`0x0004`), **không có cảm biến nhiệt độ nước hay tốc độ bơm trên USB màn hình**.
+- `core/sensors.py` tự động đọc CPU/RAM qua `psutil`, GPU NVIDIA qua `NVML` (`nvidia-ml-py`), nhiệt độ CPU qua Windows ACPI ThermalZone, và **tự động nâng cấp** lên dữ liệu chi tiết (CPU Package, nhiệt độ nước, vòng tua bơm/quạt) ngay khi bạn mở kèm **HWiNFO64 (bật Shared Memory)** hoặc **LibreHardwareMonitor**.
+
+### Chạy dòng lệnh (CLI)
 ```bash
 # Chạy theo config.json
 python main.py
@@ -77,8 +103,8 @@ python main.py
 # Chạy thử ở chế độ giả lập + mở cửa sổ xem trước trên màn hình máy tính (không cần cắm màn AIO)
 python main.py --sim --preview
 
-# Chọn nhanh file video hoặc ảnh tĩnh, giới hạn FPS và góc xoay
-python main.py -v assets/anime.mp4 --fps 24 --rotate 90
+# Chọn nhanh video/GIF, giao diện HUD, độ sáng và góc xoay
+python main.py -v assets/anime.mp4 --preset minimal_hud --brightness 85 --fps 30 --rotate 0
 
 # Liệt kê tất cả các driver hiện có trong thư mục drivers/
 python main.py --list-drivers

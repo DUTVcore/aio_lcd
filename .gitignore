@@ -4,5 +4,6 @@ __pycache__/
 .venv/
 venv/
 *.pcapng
+*.tmp
 assets/*
 !assets/.gitkeep
