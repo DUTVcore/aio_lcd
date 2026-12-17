@@ -37,6 +37,10 @@ class BrightnessReq(BaseModel):
     brightness: int
 
 
+class AutostartReq(BaseModel):
+    enabled: bool
+
+
 class StreamStartReq(BaseModel):
     simulate: Optional[bool] = None
 
@@ -126,6 +130,14 @@ def create_app(config_path: Optional[str] = None, auto_start_stream: bool = True
     def api_device(req: DeviceUpdateReq):
         return service.update_device(device=req.device, simulate=req.simulate, driver_options=req.driver_options)
 
+    @app.post("/api/autostart")
+    def api_autostart(req: AutostartReq):
+        try:
+            state = service.set_autostart(req.enabled, port=getattr(app.state, "port", 8765))
+        except Exception as exc:
+            raise HTTPException(400, str(exc))
+        return {"autostart": state}
+
     @app.get("/api/preview.jpg")
     def api_preview_jpg():
         jpg = service.get_preview_jpeg()
@@ -183,7 +195,27 @@ def run_web_server(
         threading.Timer(0.9, lambda: webbrowser.open(url)).start()
 
     app = create_app(config_path=config_path, auto_start_stream=auto_start_stream)
-    uvicorn.run(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=2)
+    app.state.port = port
+    # Khi chạy ngầm bằng pythonw.exe (stdout/stderr = None), tắt log_config mặc định của uvicorn để tránh lỗi isatty().
+    uvicorn.run(app, host=host, port=port, log_level="warning", log_config=None, timeout_graceful_shutdown=2)
+
+
+def _setup_logging() -> None:
+    log_path = os.path.join(ROOT, "aio_lcd.log")
+    windowless = sys.stdout is None or sys.stderr is None
+    if windowless:
+        stream = open(log_path, "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stdout or stream
+        sys.stderr = sys.stderr or stream
+        handlers = [logging.StreamHandler(stream)]
+    else:
+        handlers = [logging.FileHandler(log_path, encoding="utf-8"), logging.StreamHandler(sys.stderr)]
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+        handlers=handlers,
+    )
 
 
 def main(argv=None) -> int:
@@ -195,11 +227,7 @@ def main(argv=None) -> int:
     p.add_argument("--no-autostart", action="store_true", help="không tự kết nối USB khi khởi động")
     args = p.parse_args(argv)
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
-        datefmt="%H:%M:%S",
-    )
+    _setup_logging()
     run_web_server(
         config_path=args.config,
         host=args.host,

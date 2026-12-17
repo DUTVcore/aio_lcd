@@ -183,7 +183,11 @@ def run(cfg: Dict[str, Any], args: argparse.Namespace) -> int:
     if args.preset:
         overlay_cfg["preset"] = args.preset
         overlay_cfg["enabled"] = True
-    use_overlay = bool(overlay_cfg.get("enabled", False) or overlay_cfg.get("round_mask", False))
+    use_overlay = bool(
+        overlay_cfg.get("enabled", False)
+        or overlay_cfg.get("round_mask", False)
+        or (overlay_cfg.get("show_watermark", True) and str(overlay_cfg.get("watermark_text", "BKApex")).strip())
+    )
 
     driver = get_driver(args.device or cfg["device"], drv_opts, simulate=simulate)
     source = resolve_source(args.video or media_cfg.get("source"), os.path.dirname(os.path.abspath(args.config)))

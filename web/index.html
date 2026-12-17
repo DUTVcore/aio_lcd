@@ -400,6 +400,36 @@
       color: var(--muted);
     }
     .media-item .del-btn:hover { color: #fca5a5; background: rgba(239, 68, 68, 0.2); }
+
+    /* Fixed bottom-left signature watermark */
+    .page-watermark {
+      position: fixed;
+      left: 16px;
+      bottom: 14px;
+      z-index: 30;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(10, 15, 26, 0.78);
+      border: 1px solid rgba(0, 229, 255, 0.28);
+      backdrop-filter: blur(8px);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: rgba(238, 243, 251, 0.82);
+      pointer-events: none;
+      user-select: none;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+    .page-watermark .wm-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
   </style>
 </head>
 <body>
@@ -450,6 +480,11 @@
             </label>
             <input type="range" id="brightRange" min="5" max="100" value="80" />
           </div>
+
+          <label class="chip" style="width:100%; justify-content:center; margin-top:12px;">
+            <input type="checkbox" id="quickWmChk" onchange="toggleScreenWatermark(this.checked)" />
+            Hiện tên tác giả / Watermark trên màn AIO
+          </label>
 
           <div class="error-banner" id="errorBanner"></div>
         </div>
@@ -526,6 +561,13 @@
           <div class="field">
             <label>Tiêu đề trên màn hình</label>
             <input type="text" id="ovTitle" maxlength="28" placeholder="VALKYRIE B360-GT" oninput="debouncedOverlay()" />
+          </div>
+          <div class="field">
+            <label>
+              <span>Chữ ký / Watermark trên màn AIO</span>
+              <a href="#" onclick="toggleScreenWatermark(false); return false;" style="color:var(--accent); text-decoration:none; font-size:11.5px;">✕ Bỏ khỏi màn</a>
+            </label>
+            <input type="text" id="ovWatermarkText" maxlength="22" placeholder="Để trống hoặc bỏ tích để ẩn (mặc định: BKApex)" oninput="debouncedOverlay()" />
           </div>
           <div class="field">
             <label>Chỉ số chính hiển thị to</label>
@@ -628,15 +670,22 @@
             <select id="devSelect" onchange="pushDevice()"></select>
           </div>
           <div class="field">
-            <label>Chế độ kết nối</label>
-            <label class="chip" style="width:fit-content;">
-              <input type="checkbox" id="simChk" onchange="pushDevice()" /> Chạy giả lập (không ghi ra cổng USB)
-            </label>
+            <label>Chế độ hệ thống &amp; kết nối</label>
+            <div style="display:flex; flex-wrap:wrap; gap:8px;">
+              <label class="chip" style="width:fit-content;">
+                <input type="checkbox" id="autostartChk" onchange="pushAutostart()" /> 🚀 Khởi động ngầm cùng Windows
+              </label>
+              <label class="chip" style="width:fit-content;">
+                <input type="checkbox" id="simChk" onchange="pushDevice()" /> Chạy giả lập (không ghi USB)
+              </label>
+            </div>
           </div>
         </div>
       </div>
-    </section>
+      </section>
   </main>
+
+  <div class="page-watermark"><span class="wm-dot"></span><span>Author: BKApex</span></div>
 
   <script>
     let currentPreset = "cyber_ring";
@@ -685,6 +734,8 @@
       $("dimVal").textContent = dim + "%";
       $("fontVal").textContent = font + "%";
       $("offYVal").textContent = offY + " px";
+      const wmOn = $("quickWmChk").checked;
+      $("ovWatermarkText").style.opacity = wmOn ? "1" : "0.45";
       syncChipStyles();
       return {
         enabled: $("ovEnabled").checked,
@@ -694,6 +745,8 @@
         font_scale: +(font / 100).toFixed(2),
         offset_y: offY,
         custom_title: $("ovTitle").value,
+        show_watermark: wmOn,
+        watermark_text: $("ovWatermarkText").value,
         cpu_metric: $("ovCpuMetric").value,
         gpu_metric: $("ovGpuMetric").value,
         show_cpu: $("ovCpu").checked,
@@ -716,7 +769,16 @@
       });
     }
 
+    function toggleScreenWatermark(enabled) {
+      $("quickWmChk").checked = !!enabled;
+      pushOverlay();
+    }
+
     function debouncedOverlay() {
+      if ($("ovWatermarkText").value.trim() && !$("quickWmChk").checked) {
+        // Nếu người dùng chủ động gõ chữ mới thì bật lại hiển thị trên màn
+        $("quickWmChk").checked = true;
+      }
       collectOverlayPayload();
       clearTimeout(overlayTimer);
       overlayTimer = setTimeout(pushOverlay, 70);
@@ -753,6 +815,20 @@
         })
       });
       await pollStatus();
+    }
+
+    async function pushAutostart() {
+      syncChipStyles();
+      const res = await fetch("/api/autostart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: $("autostartChk").checked })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        $("autostartChk").checked = !!data.autostart;
+        syncChipStyles();
+      }
     }
 
     async function toggleStream(start) {
@@ -843,6 +919,7 @@
       }
       sel.value = st.device || "valkyrie_b360gt";
       $("simChk").checked = !!st.simulate;
+      $("autostartChk").checked = !!st.autostart;
 
       $("brightRange").value = st.brightness ?? 80;
       $("brightVal").textContent = (st.brightness ?? 80) + "%";
@@ -859,7 +936,11 @@
       $("ovRam").checked = ov.show_ram !== false;
       $("ovClock").checked = ov.show_clock !== false;
       $("ovExtra").checked = ov.show_extra !== false;
+      const wmEnabled = ov.show_watermark !== false;
+      $("quickWmChk").checked = wmEnabled;
+      $("ovWatermarkText").style.opacity = wmEnabled ? "1" : "0.45";
       $("ovTitle").value = ov.custom_title ?? "VALKYRIE B360-GT";
+      $("ovWatermarkText").value = ov.watermark_text ?? "BKApex";
       $("ovCpuMetric").value = ov.cpu_metric || "temp";
       $("ovGpuMetric").value = ov.gpu_metric || "temp";
 

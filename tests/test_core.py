@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from core.autostart import build_autostart_command  # noqa: E402
 from core.color_utils import frame_size, make_encoder  # noqa: E402
 from core.media_engine import DARK_GRID, TEST_PATTERN, FrameScaler, MediaEngine  # noqa: E402
 from core.overlay import PRESETS, OverlayRenderer  # noqa: E402
@@ -179,4 +180,21 @@ def test_virtual_sources_dark_grid_and_solid():
             assert first.shape == (64, 64, 3)
         finally:
             eng.close()
+
+
+def test_watermark_toggle_and_autostart_cmd(tmp_path):
+    base = solid(240, 240, (10, 10, 10))
+    snap = SensorSnapshot()
+    # Tắt HUD nhưng bật watermark -> ảnh đầu ra phải có pixel watermark ở góc dưới bên trái
+    r_on = OverlayRenderer(240, 240, {"enabled": False, "show_watermark": True, "watermark_text": "BKApex"})
+    out_on = r_on.apply(base, snap)
+    assert not np.array_equal(out_on[180:, :120], base[180:, :120])
+
+    # Tắt cả HUD lẫn watermark -> trả nguyên khung gốc
+    r_off = OverlayRenderer(240, 240, {"enabled": False, "show_watermark": False})
+    assert np.array_equal(r_off.apply(base, snap), base)
+
+    cmd = build_autostart_command(str(tmp_path), port=8765)
+    assert "web_app.py" in cmd and "--no-browser" in cmd and "8765" in cmd
+
 

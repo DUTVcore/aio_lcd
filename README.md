@@ -12,6 +12,7 @@ Thay vì phải chạy phần mềm chính hãng nặng nề ngốn hàng trăm 
 AIO_Lite_Streamer/
 │
 ├── core/
+│   ├── autostart.py         # Đăng ký tự khởi động ngầm cùng Windows (Registry + pythonw.exe).
 │   ├── media_engine.py      # Luồng nền: đọc video/ảnh/nền động, xoay, crop/fit/stretch, cache RAM.
 │   ├── overlay.py           # Bộ vẽ HUD cảm biến & đồng hồ 2x supersampling (Cyber Ring, Minimal, Dual Gauge, Clock).
 │   ├── sensors.py           # Thu thập cảm biến nền: psutil, NVML (NVIDIA), HWiNFO64 SM2, LibreHardwareMonitor, ACPI.
@@ -89,7 +90,9 @@ python main.py --web --port 8765
 Trong Web UI bạn có thể:
 - Xem trước trực tiếp `1:1` (`480x480`) khung hình đang phát lên màn B360-GT.
 - Đổi **4 giao diện HUD cảm biến** (`Cyber Ring`, `Minimal Dock`, `Dual Gauge`, `Clean Clock`), tùy chỉnh màu, cỡ chữ, tiêu đề, bật/tắt CPU/GPU/RAM/Đồng hồ theo thời gian thực.
-- Tải lên **Video (`.mp4`, `.webm`), GIF động (`.gif`), Ảnh tĩnh (`.png`, `.jpg`, `.webp`)**, xoay `0°/90°/180°/270°`, chọn `Crop/Fit/Stretch` và kéo thanh **Độ sáng phần cứng (`5%..100%`)** tức thời.
+- Tải lên **Video (`.mp4`, `.webm`), GIF động (`.gif`), Ảnh tĩnh (`.png`, `.jpg`, `.webp`)**, xoay `0°/90°/180°/270°` (xoay cả nền lẫn chữ HUD), chọn `Crop/Fit/Stretch` và kéo thanh **Độ sáng phần cứng (`5%..100%`)** tức thời.
+- Tùy chỉnh hoặc ẩn/hiện **chữ ký Watermark** trên màn hình AIO chỉ với 1 cú click.
+- Bật **`🚀 Khởi động ngầm cùng Windows`** ngay trên Web UI để app tự chạy nền bằng `pythonw.exe` khi mở máy (không hiện cửa sổ CMD đen, không tự bung trình duyệt).
 
 ### Lưu ý về Cảm biến của Valkyrie B360-GT
 - Qua kiểm chứng giao thức USB của màn hình B360-GT (`374A:A005`), mạch màn hình chỉ trả về thông số panel (`0x0001`: `480x480 RGB565`) và `SN/Firmware` (`0x0004`), **không có cảm biến nhiệt độ nước hay tốc độ bơm trên USB màn hình**.

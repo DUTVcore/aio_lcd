@@ -24,6 +24,7 @@ import numpy as np
 
 from drivers import available_drivers, get_driver
 
+from .autostart import is_autostart_enabled, set_autostart
 from .media_engine import DARK_GRID, IMAGE_EXTENSIONS, TEST_PATTERN, FramePacer, FrameScaler, MediaEngine
 from .overlay import DEFAULT_OVERLAY, PRESETS, OverlayRenderer
 from .sensors import SensorHub
@@ -272,15 +273,28 @@ class StreamService:
         drv_opts = cfg.get("driver_options", {})
         reconnect = cfg.get("reconnect", {})
 
-        try:
-            driver = get_driver(dev_name, drv_opts, simulate=simulate)
-            driver.connect()
-        except Exception as exc:
-            msg = str(exc)
-            log.error("Không mở được thiết bị '%s': %s", dev_name, msg)
-            with self._state_lock:
-                self._is_running = False
-                self._last_error = msg
+        driver = get_driver(dev_name, drv_opts, simulate=simulate)
+        delay_sec = max(0.5, float(reconnect.get("delay_sec", 2.0)))
+        max_attempts = int(reconnect.get("max_attempts") or 0)
+        attempt = 0
+        while not self._stop_evt.is_set():
+            try:
+                driver.connect()
+                break
+            except Exception as exc:
+                attempt += 1
+                msg = str(exc)
+                with self._state_lock:
+                    self._is_running = False
+                    self._last_error = msg
+                if not reconnect.get("enabled", True) or (max_attempts and attempt >= max_attempts):
+                    log.error("Không mở được thiết bị '%s': %s", dev_name, msg)
+                    return
+                log.warning("Chờ thiết bị '%s' (%d): %s — thử lại sau %.1fs", dev_name, attempt, msg, delay_sec)
+                if self._stop_evt.wait(delay_sec):
+                    return
+        if self._stop_evt.is_set():
+            driver.disconnect()
             return
 
         self._driver = driver
@@ -543,6 +557,9 @@ class StreamService:
         self.save_config()
         return True
 
+    def set_autostart(self, enabled: bool, port: int = 8765) -> bool:
+        return set_autostart(bool(enabled), self.root_dir, port=port)
+
     # ------------------------------------------------------------- status --
     def get_status(self) -> Dict[str, Any]:
         cfg = self.get_config()
@@ -569,6 +586,7 @@ class StreamService:
         return {
             "is_streaming": running,
             "simulate": bool(cfg.get("simulate")),
+            "autostart": is_autostart_enabled(),
             "device": cfg.get("device"),
             "b360gt_usb_detected": b360_usb_online,
             "actual_fps": fps,

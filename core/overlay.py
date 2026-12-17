@@ -40,6 +40,8 @@ DEFAULT_OVERLAY: Dict[str, Any] = {
     "cpu_metric": "temp",   # "temp" | "load"
     "gpu_metric": "temp",   # "temp" | "load"
     "custom_title": "VALKYRIE B360-GT",
+    "show_watermark": True,
+    "watermark_text": "BKApex",
     "font_scale": 1.0,
     "offset_y": 0,
 }
@@ -181,6 +183,10 @@ class OverlayRenderer:
         return (
             self.width,
             self.height,
+            bool(cfg.get("enabled", True)),
+            bool(cfg.get("round_mask", False)),
+            bool(cfg.get("show_watermark", True)),
+            str(cfg.get("watermark_text", "BKApex")),
             cfg["preset"],
             cfg["accent_color"],
             cfg["secondary_color"],
@@ -222,17 +228,54 @@ class OverlayRenderer:
         second = parse_hex_color(self.config["secondary_color"], (255, 61, 113))
         text_rgb = parse_hex_color(self.config["text_color"], (255, 255, 255))
 
-        preset = self.config["preset"]
-        if preset == "minimal_hud":
-            self._draw_minimal_hud(draw, W, H, S, fscale, dy, snap, accent, second, text_rgb)
-        elif preset == "dual_gauge":
-            self._draw_dual_gauge(draw, W, H, S, fscale, dy, snap, accent, second, text_rgb)
-        elif preset == "clean_clock":
-            self._draw_clean_clock(draw, W, H, S, fscale, dy, snap, accent, second, text_rgb)
-        else:
-            self._draw_cyber_ring(draw, W, H, S, fscale, dy, snap, accent, second, text_rgb)
+        if self.config.get("enabled", True):
+            preset = self.config["preset"]
+            if preset == "minimal_hud":
+                self._draw_minimal_hud(draw, W, H, S, fscale, dy, snap, accent, second, text_rgb)
+            elif preset == "dual_gauge":
+                self._draw_dual_gauge(draw, W, H, S, fscale, dy, snap, accent, second, text_rgb)
+            elif preset == "clean_clock":
+                self._draw_clean_clock(draw, W, H, S, fscale, dy, snap, accent, second, text_rgb)
+            else:
+                self._draw_cyber_ring(draw, W, H, S, fscale, dy, snap, accent, second, text_rgb)
+
+        if self.config.get("show_watermark", True):
+            wm = str(self.config.get("watermark_text") or "").strip()
+            if wm:
+                self._draw_watermark(draw, W, H, S, wm, accent, text_rgb)
 
         return canvas.resize((self.width, self.height), Image.Resampling.BILINEAR)
+
+    def _draw_watermark(self, draw: ImageDraw.ImageDraw, W: int, H: int, S: float,
+                        text: str, accent, text_rgb) -> None:
+        """Watermark chữ ký góc dưới bên trái (tự lùi vào trong nếu bật cắt viền tròn)."""
+        font = _get_font(int(13 * S), bold=True)
+        bbox = draw.textbbox((0, 0), text, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+
+        inset = int(74 * S) if self.config.get("round_mask") else int(12 * S)
+        pad_x, pad_y = int(9 * S), int(5 * S)
+        dot_r = max(2, int(3 * S))
+        pill_w = tw + pad_x * 2 + dot_r * 2 + int(6 * S)
+        pill_h = th + pad_y * 2
+
+        x0 = inset
+        y1 = H - inset
+        y0 = y1 - pill_h
+
+        draw.rounded_rectangle(
+            [x0, y0, x0 + pill_w, y1],
+            radius=pill_h // 2,
+            fill=(8, 12, 22, 148),
+            outline=_rgba(accent, 95),
+            width=max(1, int(1.2 * S)),
+        )
+        dot_cx = x0 + pad_x + dot_r
+        dot_cy = (y0 + y1) / 2
+        draw.ellipse([dot_cx - dot_r, dot_cy - dot_r, dot_cx + dot_r, dot_cy + dot_r], fill=_rgba(accent, 230))
+        tx = dot_cx + dot_r + int(6 * S) - bbox[0]
+        ty = y0 + (pill_h - th) / 2 - bbox[1]
+        draw.text((tx, ty), text, font=font, fill=_rgba(text_rgb, 215))
 
     def _extra_line(self, snap: SensorSnapshot) -> str:
         parts = []
@@ -476,9 +519,11 @@ class OverlayRenderer:
 
     # -------------------------------------------------------------- apply --
     def apply(self, frame_bgr: np.ndarray, snap: SensorSnapshot) -> np.ndarray:
-        """Trộn lớp phủ HUD (và độ tối nền / mặt nạ tròn nếu bật) lên khung BGR."""
+        """Trộn lớp phủ HUD + watermark (và độ tối nền / mặt nạ tròn nếu bật) lên khung BGR."""
         cfg = self.config
-        if not cfg.get("enabled", True):
+        hud_on = bool(cfg.get("enabled", True))
+        wm_on = bool(cfg.get("show_watermark", True) and str(cfg.get("watermark_text") or "").strip())
+        if not hud_on and not wm_on:
             if cfg.get("round_mask"):
                 return (frame_bgr.astype(np.float32) * self._ensure_round_mask()).astype(np.uint8)
             return frame_bgr
@@ -494,7 +539,7 @@ class OverlayRenderer:
             self._cache_key = key
 
         base = frame_bgr.astype(np.float32)
-        dim = float(cfg.get("dim_background", 0.0))
+        dim = float(cfg.get("dim_background", 0.0)) if hud_on else 0.0
         if dim > 0.005:
             base *= (1.0 - dim)
 
